@@ -26,6 +26,7 @@ class GeminiError(RuntimeError):
 
 class GeminiClient:
     def __init__(self) -> None:
+        self.offline_mode = os.getenv("AI_OFFLINE_MODE", "0").strip() == "1"
         api_key = os.getenv("GEMINI_API_KEY", "").strip()
         if not api_key:
             raise ValueError(
@@ -35,7 +36,11 @@ class GeminiClient:
         self.model_name = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
         genai.configure(api_key=api_key)
         self.model = genai.GenerativeModel(self.model_name)
-        logger.info("GeminiClient initialised with model=%s", self.model_name)
+        logger.info(
+            "GeminiClient initialised with model=%s offline_mode=%s",
+            self.model_name,
+            self.offline_mode,
+        )
 
     def generate_json(
         self,
@@ -62,6 +67,9 @@ class GeminiClient:
         Raises:
             GeminiError: If all retry attempts are exhausted or response is unparseable.
         """
+        if self.offline_mode:
+            raise GeminiError("AI_OFFLINE_MODE enabled; Gemini calls disabled for offline test run")
+
         if contents is None:
             prompt_parts = [f"{system_prompt}\n\n{user_prompt}"]
         else:

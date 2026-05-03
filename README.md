@@ -124,6 +124,11 @@ Notes:
 - The scripts package and upload `backend/`, `ai-service/`, compose file, and env file before running `docker compose up -d --build`.
 - Backend will be available on port `8080` of each VM public IP.
 
+### 2.2 Supabase (Managed Postgres) Setup
+
+- For DB-only migration to Supabase while keeping current app architecture:
+  - See [docs/SUPABASE_DATABASE_SETUP.md](docs/SUPABASE_DATABASE_SETUP.md)
+
 ### 3. Mobile Setup
 
 - Ensure the Flutter SDK is installed.

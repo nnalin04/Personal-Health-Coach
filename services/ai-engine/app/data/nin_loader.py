@@ -20,8 +20,7 @@ import os
 from pathlib import Path
 from typing import Optional
 
-import psycopg2
-import psycopg2.extras
+from app.utils.db import get_db_conn
 
 logger = logging.getLogger(__name__)
 
@@ -31,13 +30,7 @@ _BATCH_PRINT = 50
 
 
 def _get_db_conn():
-    return psycopg2.connect(
-        host     = os.getenv("POSTGRES_HOST", "db"),
-        port     = int(os.getenv("POSTGRES_PORT", "5432")),
-        dbname   = os.getenv("POSTGRES_DB",   "healthcoach"),
-        user     = os.getenv("POSTGRES_USER",  "healthcoach"),
-        password = os.getenv("POSTGRES_PASSWORD", ""),
-    )
+    return get_db_conn(default_host="db")
 
 
 def _build_embedding_text(row: dict) -> str:

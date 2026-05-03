@@ -4,6 +4,16 @@ from app.logging_config import setup_logging
 setup_logging()
 
 import os
+import sentry_sdk
+import posthog
+
+sentry_sdk.init(
+    dsn=os.getenv("SENTRY_DSN", "dummy-dsn"),
+    traces_sample_rate=1.0,
+    profiles_sample_rate=1.0,
+)
+posthog.api_key = os.getenv("POSTHOG_API_KEY", "dummy")
+posthog.host = os.getenv("POSTHOG_HOST", "https://app.posthog.com")
 import time
 import logging
 from collections import defaultdict
@@ -13,6 +23,7 @@ from fastapi.responses import JSONResponse
 from app.routers.health_router import router as health_router
 from app.routers.nutrient_router import router as nutrient_router
 from app.routers.profile_update_router import router as profile_update_router
+from app.middleware.ai_telemetry import AITelemetryMiddleware
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +49,13 @@ _rate_limiting_enabled = any(
     os.getenv(k, "").strip()
     for k in ("GEMINI_API_KEY", "GROQ_API_KEY", "ANTHROPIC_API_KEY")
 )
+_observed_ai_paths = {
+    "/analyze-health",
+    "/parse-medical-report",
+    "/extract-metrics",
+    "/food/analyze-nutrients",
+    "/nutrient/recommendations",
+}
 
 
 @app.middleware("http")
@@ -58,6 +76,8 @@ async def rate_limit_middleware(request: Request, call_next):
         _request_log[client_ip].append(now)
     return await call_next(request)
 
+
+app.add_middleware(AITelemetryMiddleware)
 
 app.include_router(health_router)
 app.include_router(nutrient_router)

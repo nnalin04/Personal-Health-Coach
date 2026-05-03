@@ -1,5 +1,9 @@
 package com.healthcoach.aiclient;
 
+import com.healthcoach.telemetry.PostHogService;
+import com.healthcoach.security.UserPrincipal;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import com.healthcoach.aiclient.dto.AiHealthResponse;
 import com.healthcoach.aiclient.dto.AnalyzeHealthRequest;
 import com.healthcoach.aiclient.dto.ExtractMetricsRequest;
@@ -20,6 +24,7 @@ import java.util.logging.Logger;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.client.RestTemplate;
 
 @Service
@@ -29,75 +34,103 @@ public class AiServiceClient {
 
     private final RestTemplate restTemplate;
     private final String aiBaseUrl;
+    private final PostHogService postHogService;
 
-    public AiServiceClient(RestTemplate restTemplate, @Value("${app.ai.base-url}") String aiBaseUrl) {
+    public AiServiceClient(
+            RestTemplate restTemplate,
+            @Value("${app.ai.base-url}") String aiBaseUrl,
+            PostHogService postHogService) {
         this.restTemplate = restTemplate;
         this.aiBaseUrl = aiBaseUrl;
+        this.postHogService = postHogService;
     }
 
     public AiHealthResponse analyzeHealth(Map<String, Object> summary) {
+        final long startedAtNs = System.nanoTime();
+        final String endpoint = "/analyze-health";
+        final String taskType = "ANALYZE_HEALTH";
         try {
             AnalyzeHealthRequest request = new AnalyzeHealthRequest(summary);
             AiHealthResponse response = restTemplate.postForObject(
-                    aiBaseUrl + "/analyze-health",
+                    aiBaseUrl + endpoint,
                     request,
                     AiHealthResponse.class
             );
             if (response == null) {
+                logAiError(taskType, endpoint, null, "AI response was null");
                 return defaultInsights();
             }
             return response;
         } catch (RestClientException ex) {
+            logAiError(taskType, endpoint, extractStatusCode(ex), ex.getMessage());
             return defaultInsights();
         }
     }
 
     public ExtractMetricsResponse extractMetrics(String text) {
+        final long startedAtNs = System.nanoTime();
+        final String endpoint = "/extract-metrics";
+        final String taskType = "EXTRACT_METRICS";
         try {
             ExtractMetricsRequest request = new ExtractMetricsRequest(text);
             ExtractMetricsResponse response = restTemplate.postForObject(
-                    aiBaseUrl + "/extract-metrics",
+                    aiBaseUrl + endpoint,
                     request,
                     ExtractMetricsResponse.class
             );
             if (response == null) {
+                logAiError(taskType, endpoint, null, "AI response was null");
                 return new ExtractMetricsResponse(Collections.emptyList(), text);
             }
             return response;
         } catch (RestClientException ex) {
+            logAiError(taskType, endpoint, extractStatusCode(ex), ex.getMessage());
             return new ExtractMetricsResponse(Collections.emptyList(), text);
         }
     }
 
     public ParseMedicalReportResponse parseMedicalReport(String fileName, String fileBase64, String extractedText) {
+        final long startedAtNs = System.nanoTime();
+        final String endpoint = "/parse-medical-report";
+        final String taskType = "PARSE_MEDICAL_REPORT";
         try {
             ParseMedicalReportRequest request = new ParseMedicalReportRequest(fileName, fileBase64, extractedText);
             ParseMedicalReportResponse response = restTemplate.postForObject(
-                    aiBaseUrl + "/parse-medical-report",
+                    aiBaseUrl + endpoint,
                     request,
                     ParseMedicalReportResponse.class
             );
             if (response == null) {
+                logAiError(taskType, endpoint, null, "AI response was null");
                 return new ParseMedicalReportResponse(emptyParsedLabValues(),
                         List.of("No parsed output from AI parser"));
             }
             return response;
         } catch (RestClientException ex) {
+            logAiError(taskType, endpoint, extractStatusCode(ex), ex.getMessage());
             return new ParseMedicalReportResponse(emptyParsedLabValues(),
                     List.of("AI parser unavailable; report stored without extracted labs"));
         }
     }
 
     public NutrientAnalyzeResponse analyzeNutrients(String foodDescription, String region, String cuisineStyle, String dietary) {
+        final long startedAtNs = System.nanoTime();
+        final String endpoint = "/food/analyze-nutrients";
+        final String taskType = "ANALYZE_NUTRIENTS";
         try {
             NutrientAnalyzeRequest request = new NutrientAnalyzeRequest(foodDescription, region, cuisineStyle, dietary);
             NutrientAnalyzeResponse response = restTemplate.postForObject(
-                aiBaseUrl + "/food/analyze-nutrients",
+                aiBaseUrl + endpoint,
                 request,
                 NutrientAnalyzeResponse.class
             );
-            return response != null ? response : emptyNutrientResponse();
+            if (response == null) {
+                logAiError(taskType, endpoint, null, "AI response was null");
+                return emptyNutrientResponse();
+            }
+            return response;
         } catch (RestClientException ex) {
+            logAiError(taskType, endpoint, extractStatusCode(ex), ex.getMessage());
             return emptyNutrientResponse();
         }
     }
@@ -106,15 +139,23 @@ public class AiServiceClient {
             List<Map<String, Object>> deficiencyProfile,
             String foodHistorySummary,
             Map<String, Object> userContext) {
+        final long startedAtNs = System.nanoTime();
+        final String endpoint = "/nutrient/recommendations";
+        final String taskType = "NUTRIENT_RECOMMENDATIONS";
         try {
             NutrientRecommendationRequest request = new NutrientRecommendationRequest(deficiencyProfile, foodHistorySummary, userContext);
             NutrientRecommendationResponse response = restTemplate.postForObject(
-                aiBaseUrl + "/nutrient/recommendations",
+                aiBaseUrl + endpoint,
                 request,
                 NutrientRecommendationResponse.class
             );
-            return response != null ? response : emptyRecommendationResponse();
+            if (response == null) {
+                logAiError(taskType, endpoint, null, "AI response was null");
+                return emptyRecommendationResponse();
+            }
+            return response;
         } catch (RestClientException ex) {
+            logAiError(taskType, endpoint, extractStatusCode(ex), ex.getMessage());
             return emptyRecommendationResponse();
         }
     }
@@ -124,18 +165,49 @@ public class AiServiceClient {
      * Returns a non-null response; isProfileUpdate=false on any failure.
      */
     public ParseProfileUpdateResponse parseProfileUpdate(String message) {
+        final long startedAtNs = System.nanoTime();
+        final String endpoint = "/api/v1/chat/parse-profile-update";
+        final String taskType = "PARSE_PROFILE_UPDATE";
         try {
             ParseProfileUpdateRequest request = new ParseProfileUpdateRequest(message);
             ParseProfileUpdateResponse response = restTemplate.postForObject(
-                    aiBaseUrl + "/api/v1/chat/parse-profile-update",
+                    aiBaseUrl + endpoint,
                     request,
                     ParseProfileUpdateResponse.class
             );
-            return response != null ? response : new ParseProfileUpdateResponse(false, null, null);
+            if (response == null) {
+                logAiError(taskType, endpoint, null, "AI response was null");
+                return new ParseProfileUpdateResponse(false, null, null);
+            }
+            return response;
         } catch (RestClientException ex) {
             logger.warning("Profile update parsing unavailable: " + ex.getMessage());
+            logAiError(taskType, endpoint, extractStatusCode(ex), ex.getMessage());
             return new ParseProfileUpdateResponse(false, null, null);
         }
+    }
+
+    private Integer extractStatusCode(RestClientException ex) {
+        if (ex instanceof RestClientResponseException responseException) {
+            return responseException.getRawStatusCode();
+        }
+        return null;
+    }
+
+    private void logAiError(String taskType, String endpoint, Integer statusCode, String errorMessage) {
+        String userId = "anonymous";
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getPrincipal() instanceof UserPrincipal principal) {
+            userId = String.valueOf(principal.getId());
+        }
+        
+        Map<String, Object> props = Map.of(
+            "task_type", taskType,
+            "endpoint", endpoint,
+            "status_code", statusCode != null ? statusCode : -1,
+            "error_message", errorMessage != null ? errorMessage : "Unknown error"
+        );
+        postHogService.capture(userId, "ai_call_failed", props);
     }
 
     private NutrientAnalyzeResponse emptyNutrientResponse() {

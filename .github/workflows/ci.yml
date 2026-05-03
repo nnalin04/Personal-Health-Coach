@@ -7,10 +7,36 @@ on:
     branches: [main]
 
 jobs:
+  toolchain-check:
+    name: Toolchain Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js 20.19.4
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20.19.4'
+
+      - name: Set up Java 22
+        uses: actions/setup-java@v4
+        with:
+          java-version: '22'
+          distribution: 'temurin'
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Run environment check
+        run: bash scripts/env-check.sh
+
   # ── 1. Backend unit tests (JUnit5 + H2 in-memory, no Docker needed) ────────
   backend-test:
     name: Backend Tests (Java 17 / Maven)
     runs-on: ubuntu-latest
+    needs: [toolchain-check]
     steps:
       - uses: actions/checkout@v4
 
@@ -23,7 +49,7 @@ jobs:
 
       - name: Run backend unit tests
         working-directory: services/orchestrator
-        run: mvn test -q
+        run: mvn -q -Djacoco.skip=true test
 
       - name: Upload test reports
         if: failure()
@@ -36,6 +62,7 @@ jobs:
   ai-test:
     name: AI Service Tests (Python 3.11 / pytest)
     runs-on: ubuntu-latest
+    needs: [toolchain-check]
     steps:
       - uses: actions/checkout@v4
 
@@ -53,6 +80,7 @@ jobs:
       - name: Run AI service tests
         working-directory: services/ai-engine
         env:
+          AI_OFFLINE_MODE: "1"
           GEMINI_API_KEY: dummy-key-for-unit-tests
           GEMINI_MODEL: gemini-2.5-flash
         run: python -m pytest tests/ -v --tb=short
@@ -61,19 +89,20 @@ jobs:
   mobile-test:
     name: Mobile Tests (React Native / Jest)
     runs-on: ubuntu-latest
+    needs: [toolchain-check]
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Node.js 20
+      - name: Set up Node.js 20.19.4
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '20.19.4'
           cache: npm
           cache-dependency-path: apps/mobile-app/package-lock.json
 
       - name: Install dependencies
         working-directory: apps/mobile-app
-        run: npm ci
+        run: npm ci --legacy-peer-deps
 
       - name: Run Jest tests
         working-directory: apps/mobile-app
@@ -83,23 +112,52 @@ jobs:
   mobile-typecheck:
     name: Mobile TypeScript Check
     runs-on: ubuntu-latest
+    needs: [toolchain-check]
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Node.js 20
+      - name: Set up Node.js 20.19.4
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '20.19.4'
           cache: npm
           cache-dependency-path: apps/mobile-app/package-lock.json
 
       - name: Install dependencies
         working-directory: apps/mobile-app
-        run: npm ci
+        run: npm ci --legacy-peer-deps
 
       - name: TypeScript type-check
         working-directory: apps/mobile-app
         run: npx tsc --noEmit
+
+  mobile-android-release-check:
+    name: Android Release Build Check
+    runs-on: ubuntu-latest
+    needs: [toolchain-check]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js 20.19.4
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20.19.4'
+          cache: npm
+          cache-dependency-path: apps/mobile-app/package-lock.json
+
+      - name: Set up Java 22
+        uses: actions/setup-java@v4
+        with:
+          java-version: '22'
+          distribution: 'temurin'
+
+      - name: Install dependencies
+        working-directory: apps/mobile-app
+        run: npm ci --legacy-peer-deps
+
+      - name: Build Android release APK
+        working-directory: apps/mobile-app/android
+        run: ./gradlew assembleRelease
 
   # ── Note on E2E tests ────────────────────────────────────────────────────────
   # E2E API tests (infra/tests/api/) require live Docker services and are NOT

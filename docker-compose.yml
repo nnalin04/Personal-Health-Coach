@@ -56,7 +56,8 @@ services:
       APP_ENV: docker
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-health_rabbit}:${RABBITMQ_PASS:-health_rabbit_pass}@rabbitmq:5672/
       REDIS_URL: redis://redis:6379
-      DB_URL: postgresql://${POSTGRES_USER:-health_user}:${POSTGRES_PASSWORD:-health_password}@postgres:5432/${POSTGRES_DB:-health_coach}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://health_user:health_password@postgres:5432/health_coach}
+      POSTGRES_SSLMODE: ${POSTGRES_SSLMODE:-disable}
     ports:
       - "8000:8000"
     depends_on:

@@ -21,3 +21,7 @@ anthropic>=0.40.0
 # The ImportError is handled gracefully in paddleocr_client.py — service runs fine without it.
 paddlepaddle==2.6.2; sys_platform != "darwin" and platform_machine != "arm64"
 paddleocr>=2.9.1; sys_platform != "darwin" and platform_machine != "arm64"
+
+# ── Telemetry ──────────────────────────────────────────────────────────────
+sentry-sdk>=2.19.0
+posthog>=3.7.4

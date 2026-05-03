@@ -12,6 +12,10 @@ Usage:
     POSTGRES_USER=healthcoach POSTGRES_PASSWORD=<pw> \
     GEMINI_API_KEY=<key> python3 scripts/seed_knowledge_base.py
 
+    # Remote DB instance (Update URL):
+    DATABASE_URL=postgresql://healthcoach:pw@db-host:5432/healthcoach?sslmode=require \
+    GEMINI_API_KEY=<key> python3 scripts/seed_knowledge_base.py
+
     # Via Docker (connects to running DB service):
     docker compose exec ai-engine python3 /app/scripts/seed_knowledge_base.py
 
@@ -23,6 +27,7 @@ import logging
 import os
 import sys
 import time
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger(__name__)
@@ -332,12 +337,29 @@ def get_embedding(text: str, api_key: str) -> list[float] | None:
 
 def get_db_conn():
     import psycopg2
+    timeout = int(os.getenv("POSTGRES_CONNECT_TIMEOUT", "10"))
+    database_url = os.getenv("DATABASE_URL", "").strip() or os.getenv("DB_URL", "").strip()
+    if database_url:
+        if database_url.startswith("postgres://"):
+            database_url = "postgresql://" + database_url[len("postgres://") :]
+        sslmode = os.getenv("POSTGRES_SSLMODE", "").strip() or os.getenv("DB_SSLMODE", "").strip()
+        if sslmode:
+            split = urlsplit(database_url)
+            pairs = dict(parse_qsl(split.query, keep_blank_values=True))
+            pairs.setdefault("sslmode", sslmode)
+            database_url = urlunsplit(
+                (split.scheme, split.netloc, split.path, urlencode(pairs), split.fragment)
+            )
+        return psycopg2.connect(database_url, connect_timeout=timeout)
+
     return psycopg2.connect(
-        host     = os.getenv("POSTGRES_HOST", "localhost"),
-        port     = int(os.getenv("POSTGRES_PORT", "5432")),
-        dbname   = os.getenv("POSTGRES_DB",   "healthcoach"),
-        user     = os.getenv("POSTGRES_USER",  "healthcoach"),
-        password = os.getenv("POSTGRES_PASSWORD", ""),
+        host=os.getenv("POSTGRES_HOST", "localhost"),
+        port=int(os.getenv("POSTGRES_PORT", "5432")),
+        dbname=os.getenv("POSTGRES_DB", "healthcoach"),
+        user=os.getenv("POSTGRES_USER", "healthcoach"),
+        password=os.getenv("POSTGRES_PASSWORD", ""),
+        connect_timeout=timeout,
+        sslmode=os.getenv("POSTGRES_SSLMODE", "disable"),
     )
 
 

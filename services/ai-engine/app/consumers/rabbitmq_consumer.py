@@ -16,6 +16,8 @@ import logging
 import os
 import uuid
 
+from app.utils.db import get_db_conn
+
 logger = logging.getLogger(__name__)
 
 RABBITMQ_URL      = os.getenv("RABBITMQ_URL", "amqp://health_rabbit:health_rabbit_pass@localhost:5672/")
@@ -31,14 +33,7 @@ COMPLETED_KEY     = "task.completed"
 def _get_db_conn():
     """Return a psycopg2 connection or None if DB unavailable."""
     try:
-        import psycopg2
-        return psycopg2.connect(
-            host     = os.getenv("POSTGRES_HOST", "db"),
-            port     = int(os.getenv("POSTGRES_PORT", "5432")),
-            dbname   = os.getenv("POSTGRES_DB",   "healthcoach"),
-            user     = os.getenv("POSTGRES_USER",  "healthcoach"),
-            password = os.getenv("POSTGRES_PASSWORD", ""),
-        )
+        return get_db_conn(default_host="db")
     except Exception as e:
         logger.warning("DB unavailable for task result write: %s", e)
         return None

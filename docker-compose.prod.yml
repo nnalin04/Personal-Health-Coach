@@ -57,7 +57,8 @@ services:
       - GEMINI_MODEL=${GEMINI_MODEL}
       - RABBITMQ_URL=amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672/
       - REDIS_URL=redis://redis:6379
-      - DB_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      - DATABASE_URL=${DATABASE_URL}
+      - POSTGRES_SSLMODE=${POSTGRES_SSLMODE:-disable}
     networks:
       - health-network
     depends_on:

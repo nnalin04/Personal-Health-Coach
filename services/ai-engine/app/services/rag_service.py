@@ -15,6 +15,7 @@ from typing import Optional
 import google.generativeai as genai
 import psycopg2
 import psycopg2.extras
+from app.utils.db import get_db_conn
 
 logger = logging.getLogger(__name__)
 
@@ -32,13 +33,7 @@ def _configure_genai():
 
 def _get_db_conn() -> Optional[psycopg2.extensions.connection]:
     try:
-        return psycopg2.connect(
-            host     = os.getenv("POSTGRES_HOST", "db"),
-            port     = int(os.getenv("POSTGRES_PORT", "5432")),
-            dbname   = os.getenv("POSTGRES_DB",   "healthcoach"),
-            user     = os.getenv("POSTGRES_USER",  "healthcoach"),
-            password = os.getenv("POSTGRES_PASSWORD", ""),
-        )
+        return get_db_conn(default_host="db")
     except Exception as e:
         logger.warning("RAG: DB unavailable: %s", e)
         return None
