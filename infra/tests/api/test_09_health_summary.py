@@ -15,7 +15,7 @@ def test_health_summary_has_required_sections(
     assert r.status_code == 200, f"Health summary failed: {r.text}"
     data = r.json()
     for key in ("profile", "nutrition_summary", "training_summary",
-                "weight_trend", "medical_trends", "risk_flags"):
+                "weight_trend", "risk_flags"):
         assert key in data, f"Missing section: {key}"
 
 

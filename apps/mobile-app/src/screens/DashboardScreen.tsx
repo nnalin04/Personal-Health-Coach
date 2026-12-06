@@ -14,7 +14,7 @@ import { AppStackParamList } from '../navigation/AppNavigator';
 import { useAuthStore } from '../store/authStore';
 import apiClient from '../services/apiClient';
 import Svg, { Circle } from 'react-native-svg';
-import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import { MaterialIcons } from '@expo/vector-icons';
 
 type Props = { navigation: StackNavigationProp<AppStackParamList, 'Dashboard'> };
 
@@ -30,7 +30,7 @@ const PROTEIN_GOAL = 120;
 const STEPS_GOAL   = 10000;
 
 function ActionRing({ label, current, goal, unit, color, isDashed = false, icon }: {
-  label: string; current: number; goal: number; unit: string; color: string; isDashed?: boolean; icon?: string
+  label: string; current: number; goal: number; unit: string; color: string; isDashed?: boolean; icon?: keyof typeof MaterialIcons.glyphMap
 }) {
   const pct = Math.min(current / Math.max(goal, 1), 1);
   const radius = 40;
@@ -94,7 +94,7 @@ export default function DashboardScreen({ navigation }: Props) {
   const fetchData = useCallback(async () => {
     try {
       const [foodRes, stepsRes, metricsRes, summaryRes] = await Promise.allSettled([
-        apiClient.get('/food/logs', { params: { date: today, size: 100 } }),
+        apiClient.get('/foods', { params: { from: today, to: today, size: 100 } }),
         apiClient.get('/steps',     { params: { date: today } }),
         apiClient.get('/body-metrics', { params: { size: 1 } }),
         apiClient.get('/health-summary/me', { params: { window: 7 } }),
@@ -190,10 +190,6 @@ export default function DashboardScreen({ navigation }: Props) {
             <MaterialIcons name="directions-walk" size={18} color="#2463eb" />
             <Text style={styles.quickActionText}>Log steps</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.quickActionBtn} onPress={() => navigation.navigate('OmniChat')}>
-            <MaterialIcons name="upload-file" size={18} color="#2463eb" />
-            <Text style={styles.quickActionText}>Upload report</Text>
-          </TouchableOpacity>
         </ScrollView>
 
         {loading ? (
@@ -207,6 +203,8 @@ export default function DashboardScreen({ navigation }: Props) {
               <ActionRing label="Steps"    current={stats.stepsCount}   goal={STEPS_GOAL}   unit="steps" color="#3B82F6" />
               <ActionRing label="Weight" current={stats.weightKg || 0} goal={stats.weightKg || 1} unit="kg" color="#A855F7" isDashed icon="monitor-weight" />
             </View>
+
+            <Text style={styles.disclaimer}>Wellness guidance only — not a medical device. Consult a doctor for medical advice.</Text>
 
             {/* AI Insight */}
             <View style={{ marginTop: 24 }}>
@@ -269,6 +267,7 @@ const styles = StyleSheet.create({
   insightHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
   insightTitle: { fontSize: 10, fontWeight: '700', color: '#2463eb', textTransform: 'uppercase', letterSpacing: 1 },
   insightText: { fontSize: 14, color: '#CBD5E1', lineHeight: 22 },
+  disclaimer: { marginTop: 24, fontSize: 12, color: '#6B7280', textAlign: 'center' },
   fab: { position: 'absolute', bottom: 96, right: 24, width: 56, height: 56, borderRadius: 28, backgroundColor: '#2463eb', alignItems: 'center', justifyContent: 'center', shadowColor: '#2463eb', shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.4, shadowRadius: 20, elevation: 8, zIndex: 50 },
   bottomNav: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: 'rgba(10, 10, 10, 0.8)', borderTopWidth: 1, borderTopColor: 'rgba(255, 255, 255, 0.05)', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 24, paddingVertical: 12, paddingBottom: 24, zIndex: 40 },
   navItem: { alignItems: 'center', gap: 4 },

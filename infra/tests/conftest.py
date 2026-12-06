@@ -83,3 +83,24 @@ def auth(base_url: str) -> dict:
 def auth_headers(auth: dict) -> dict:
     """Shortcut: just the Authorization header dict."""
     return auth["headers"]
+
+
+# ─── Rate-limit isolation ──────────────────────────────────────────────────────
+# The backend rate-limits per client IP (AI paths: 5/min) and trusts X-Forwarded-For
+# from docker/localhost. Give every test its own fake client IP so tests do not
+# exhaust each other's bucket. Tests that care about limits can set the header.
+import random
+
+
+@pytest.fixture(autouse=True)
+def _unique_client_ip(monkeypatch):
+    ip = f"10.{random.randint(1, 250)}.{random.randint(1, 250)}.{random.randint(1, 250)}"
+    orig = requests.Session.request
+
+    def request(self, method, url, **kw):
+        headers = dict(kw.get("headers") or {})
+        headers.setdefault("X-Forwarded-For", ip)
+        kw["headers"] = headers
+        return orig(self, method, url, **kw)
+
+    monkeypatch.setattr(requests.Session, "request", request)

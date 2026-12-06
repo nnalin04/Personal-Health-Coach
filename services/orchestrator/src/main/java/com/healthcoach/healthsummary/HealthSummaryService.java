@@ -4,8 +4,6 @@ import com.healthcoach.bodymetrics.BodyMetrics;
 import com.healthcoach.bodymetrics.BodyMetricsRepository;
 import com.healthcoach.food.FoodLog;
 import com.healthcoach.food.FoodLogRepository;
-import com.healthcoach.medical.LabValues;
-import com.healthcoach.medical.LabValuesRepository;
 import com.healthcoach.steps.StepsLog;
 import com.healthcoach.steps.StepsLogRepository;
 import com.healthcoach.user.User;
@@ -29,22 +27,19 @@ public class HealthSummaryService {
     private final WorkoutLogRepository workoutLogRepository;
     private final BodyMetricsRepository bodyMetricsRepository;
     private final StepsLogRepository stepsLogRepository;
-    private final LabValuesRepository labValuesRepository;
 
     public HealthSummaryService(
             UserService userService,
             FoodLogRepository foodLogRepository,
             WorkoutLogRepository workoutLogRepository,
             BodyMetricsRepository bodyMetricsRepository,
-            StepsLogRepository stepsLogRepository,
-            LabValuesRepository labValuesRepository
+            StepsLogRepository stepsLogRepository
     ) {
         this.userService = userService;
         this.foodLogRepository = foodLogRepository;
         this.workoutLogRepository = workoutLogRepository;
         this.bodyMetricsRepository = bodyMetricsRepository;
         this.stepsLogRepository = stepsLogRepository;
-        this.labValuesRepository = labValuesRepository;
     }
 
     @Cacheable(value = "healthSummary", key = "#userId")
@@ -57,23 +52,18 @@ public class HealthSummaryService {
         List<WorkoutLog> workoutLogs = workoutLogRepository.findByUserIdAndDateBetween(userId, start90, now);
         List<BodyMetrics> bodyMetrics = bodyMetricsRepository.findByUserIdAndDateBetweenOrderByDateAsc(userId, start90, now);
         List<StepsLog> stepsLogs = stepsLogRepository.findByUserIdAndDateBetween(userId, start90, now);
-        LocalDate start2y = now.minusYears(2);
-        List<LabValues> labs = labValuesRepository
-                .findByReportUserIdAndReportReportDateAfterOrderByReportReportDateAsc(userId, start2y);
 
         Map<String, Object> profile = buildProfile(user, bodyMetrics);
         Map<String, Object> nutrition = buildNutritionSummary(foodLogs, now);
         Map<String, Object> training = buildTrainingSummary(workoutLogs, stepsLogs, now);
         Map<String, Object> weightTrend = buildWeightTrend(bodyMetrics, now);
-        Map<String, Object> medicalTrends = buildMedicalTrends(labs);
-        List<String> riskFlags = buildRiskFlags(foodLogs, workoutLogs, bodyMetrics, stepsLogs, labs, now);
+        List<String> riskFlags = buildRiskFlags(foodLogs, workoutLogs, bodyMetrics, stepsLogs, now);
 
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("profile", profile);
         response.put("nutrition_summary", nutrition);
         response.put("training_summary", training);
         response.put("weight_trend", weightTrend);
-        response.put("medical_trends", medicalTrends);
         response.put("risk_flags", riskFlags);
         return response;
     }
@@ -219,57 +209,11 @@ public class HealthSummaryService {
         return workout.getSets() * workout.getReps() * workout.getWeight();
     }
 
-    private Map<String, Object> buildMedicalTrends(List<LabValues> labs) {
-        Map<String, Object> trends = new LinkedHashMap<>();
-        if (labs.size() < 2) {
-            trends.put("status", "Insufficient lab history for trend comparison");
-            return trends;
-        }
-
-        LabValues previous = labs.get(labs.size() - 2);
-        LabValues latest = labs.get(labs.size() - 1);
-
-        trends.put("vitamin_d", trendOf(previous.getVitaminD(), latest.getVitaminD(), false));
-        trends.put("tsh", trendOf(previous.getTsh(), latest.getTsh(), true));
-        trends.put("ldl", trendOf(previous.getLdl(), latest.getLdl(), true));
-        trends.put("hdl", trendOf(previous.getHdl(), latest.getHdl(), false));
-        trends.put("triglycerides", trendOf(previous.getTriglycerides(), latest.getTriglycerides(), true));
-        trends.put("hba1c", trendOf(previous.getHba1c(), latest.getHba1c(), true));
-        trends.put("creatinine", trendOf(previous.getCreatinine(), latest.getCreatinine(), true));
-        trends.put("hemoglobin", trendOf(previous.getHemoglobin(), latest.getHemoglobin(), false));
-        trends.put("alt", trendOf(previous.getAlt(), latest.getAlt(), true));
-        trends.put("ast", trendOf(previous.getAst(), latest.getAst(), true));
-        trends.put("glucose", trendOf(previous.getGlucose(), latest.getGlucose(), true));
-        trends.put("testosterone", trendOf(previous.getTestosterone(), latest.getTestosterone(), false));
-        return trends;
-    }
-
-    private Map<String, Object> trendOf(Double previous, Double latest, boolean lowerIsBetter) {
-        Map<String, Object> trend = new LinkedHashMap<>();
-        trend.put("previous", previous);
-        trend.put("latest", latest);
-        if (previous == null || latest == null) {
-            trend.put("change", null);
-            trend.put("direction", "unknown");
-            return trend;
-        }
-        double change = latest - previous;
-        trend.put("change", round(change));
-        if (Math.abs(change) < 0.0001) {
-            trend.put("direction", "stable");
-        } else {
-            boolean improved = lowerIsBetter ? change < 0 : change > 0;
-            trend.put("direction", improved ? "improved" : "worsened");
-        }
-        return trend;
-    }
-
     private List<String> buildRiskFlags(
             List<FoodLog> foods,
             List<WorkoutLog> workouts,
             List<BodyMetrics> bodyMetrics,
             List<StepsLog> steps,
-            List<LabValues> labs,
             LocalDate now
     ) {
         List<String> flags = new ArrayList<>();
@@ -298,30 +242,7 @@ public class HealthSummaryService {
             flags.add("Training or activity inconsistency detected in the last 30 days.");
         }
 
-        if (labs.size() >= 2) {
-            LabValues previous = labs.get(labs.size() - 2);
-            LabValues latest = labs.get(labs.size() - 1);
-            if (isDeteriorating(previous.getLdl(), latest.getLdl(), 10.0)
-                    || isDeteriorating(previous.getHba1c(), latest.getHba1c(), 0.2)
-                    || isDeteriorating(previous.getCreatinine(), latest.getCreatinine(), 0.2)
-                    || isDecreasing(previous.getVitaminD(), latest.getVitaminD(), 5.0)
-                    || isDeteriorating(previous.getAlt(), latest.getAlt(), 8.0)
-                    || isDeteriorating(previous.getAst(), latest.getAst(), 8.0)
-                    || isDeteriorating(previous.getGlucose(), latest.getGlucose(), 10.0)
-                    || isDecreasing(previous.getTestosterone(), latest.getTestosterone(), 70.0)) {
-                flags.add("Non-diagnostic medical lab deterioration pattern detected; clinician follow-up advised.");
-            }
-        }
-
         return flags;
-    }
-
-    private boolean isDeteriorating(Double previous, Double latest, double threshold) {
-        return previous != null && latest != null && (latest - previous) > threshold;
-    }
-
-    private boolean isDecreasing(Double previous, Double latest, double threshold) {
-        return previous != null && latest != null && (previous - latest) > threshold;
     }
 
     private <T> double latestValue(List<T> items, Function<T, Double> extractor, double fallback) {

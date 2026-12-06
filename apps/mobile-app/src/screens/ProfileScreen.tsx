@@ -14,7 +14,7 @@ import { StackNavigationProp } from '@react-navigation/stack';
 import { AppStackParamList } from '../navigation/AppNavigator';
 import { useAuthStore } from '../store/authStore';
 import apiClient from '../services/apiClient';
-import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import { MaterialIcons } from '@expo/vector-icons';
 
 type Props = { navigation: StackNavigationProp<AppStackParamList, 'Profile'> };
 

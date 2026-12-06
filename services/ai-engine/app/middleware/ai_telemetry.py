@@ -1,6 +1,4 @@
 import time
-import posthog
-import sentry_sdk
 from contextvars import ContextVar
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
@@ -45,13 +43,6 @@ class AITelemetryMiddleware(BaseHTTPMiddleware):
             success = False
             status_code = 500
             error_message = str(e)
-            
-            # Fire posthog error tracking if natively crashing
-            import os
-            distinct_id = str(user_id) if user_id else "anonymous"
-            posthog.capture(distinct_id, "ai_engine_crash", {"error": error_message, "endpoint": endpoint})
-            sentry_sdk.capture_exception(e)
-            
             raise e
         finally:
             latency_ms = int((time.monotonic() - start_time) * 1000)
@@ -60,7 +51,7 @@ class AITelemetryMiddleware(BaseHTTPMiddleware):
             t_data = telemetry_data.get()
             
             # Write to db (blocking execute inside finally block for async context)
-            if endpoint in {"/analyze-health", "/parse-medical-report", "/extract-metrics", "/food/analyze-nutrients", "/nutrient/recommendations", "/api/v1/chat/parse-profile-update"}:
+            if endpoint in {"/analyze-health", "/food/analyze-nutrients", "/nutrient/recommendations", "/api/v1/chat/parse-profile-update"}:
                 conn = None
                 try:
                     conn = get_db_conn()
@@ -68,7 +59,7 @@ class AITelemetryMiddleware(BaseHTTPMiddleware):
                         cur.execute("""
                             INSERT INTO ai_call_logs (
                                 user_id, task_type, endpoint, success, fallback_used, status_code, latency_ms,
-                                error_message, input_tokens, output_tokens, provider, model_name, estimated_cost
+                                error_message, input_tokens, output_tokens, provider, model, estimated_cost
                             ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                         """, (
                             user_id,

@@ -122,6 +122,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   logout: async () => {
+    // best-effort server-side token revoke; needs the access token, so do it before clearing
+    await apiClient.post('/auth/logout').catch(() => {});
     await Promise.all([
       SecureStore.deleteItemAsync('auth_token'),
       SecureStore.deleteItemAsync('auth_user'),

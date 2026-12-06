@@ -74,3 +74,4 @@ test-reports/
 
 # Oracle deployment secrets
 .env.oracle
+.coverage

@@ -25,8 +25,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     // Exact paths that invoke Gemini and are expensive
     private static final Set<String> AI_PATHS = Set.of(
             "/api/health-summary/me/ai-insights",
-            "/api/nutrient/recommendations",
-            "/api/extract-metrics"
+            "/api/nutrient/recommendations"
     );
 
     // Prefix-matched paths that invoke Gemini (chat uses Vision / RAG)
@@ -36,9 +35,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
 
     // Standard rate-limited paths (prefix-matched)
     private static final Set<String> STANDARD_PREFIXES = Set.of(
-            "/api/auth",
-            "/api/medical/reports",
-            "/api/v1/sync"
+            "/api/auth"
     );
 
     private final Map<String, Bucket> standardBuckets = new ConcurrentHashMap<>();
@@ -56,8 +53,9 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         String path = request.getRequestURI();
         String clientIp = getClientIP(request);
 
-        boolean isAiPath = AI_PATHS.contains(path)
-                || AI_PREFIXES.stream().anyMatch(path::startsWith);
+        // Only POSTs call the LLM; GET polling of /api/v1/chat/tasks/{id} must not drain the AI bucket.
+        boolean isAiPath = "POST".equalsIgnoreCase(request.getMethod())
+                && (AI_PATHS.contains(path) || AI_PREFIXES.stream().anyMatch(path::startsWith));
 
         if (isAiPath) {
             Bucket bucket = aiBuckets.computeIfAbsent(clientIp, k -> createBucket(AI_CAPACITY));

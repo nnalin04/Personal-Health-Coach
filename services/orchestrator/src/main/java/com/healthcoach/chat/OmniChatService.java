@@ -2,17 +2,17 @@ package com.healthcoach.chat;
 
 import com.healthcoach.aiclient.AiServiceClient;
 import com.healthcoach.aiclient.dto.ParseProfileUpdateResponse;
-import com.healthcoach.messaging.TaskPublisher;
-import com.healthcoach.storage.GcsStorageService;
 import com.healthcoach.user.User;
 import com.healthcoach.user.UserService;
 import com.healthcoach.user.dto.UpdateProfileRequest;
+import jakarta.validation.Validator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.time.Instant;
 import java.util.Base64;
 import java.util.Map;
 import java.util.Set;
@@ -20,9 +20,10 @@ import java.util.UUID;
 
 /**
  * Orchestrates the OmniChat upload pipeline:
- *   FOOD   — validate image → GCS upload (claim-check) or base64 fallback → RabbitMQ
- *   REPORT — validate PDF   → GCS upload or base64 fallback → RabbitMQ
- *   TEXT   — detect profile-update intent (sync) → apply or forward to RAG via RabbitMQ
+ *   FOOD   — validate image → base64 → insert task row → POST {ai}/tasks (202, async)
+ *   REPORT — rejected (medical reports are phase 2)
+ *   TEXT   — detect profile-update intent (sync) → apply or insert task row → POST {ai}/tasks
+ * The AI engine writes the result into omni_chat_tasks; the app polls GET /api/v1/chat/tasks/{id}.
  *
  * Returns an {@link UploadResult} value type; {@link OmniChatController} translates it to HTTP.
  */
@@ -34,24 +35,21 @@ public class OmniChatService {
     private static final Set<String> ALLOWED_IMAGE_TYPES =
             Set.of("image/jpeg", "image/png", "image/webp", "image/heic");
 
-    private final TaskPublisher     taskPublisher;
-    private final AiServiceClient   aiServiceClient;
-    private final UserService       userService;
-    private final JdbcTemplate      jdbc;
-    private final GcsStorageService gcsStorage;
+    private final AiServiceClient aiServiceClient;
+    private final UserService     userService;
+    private final JdbcTemplate    jdbc;
+    private final Validator       validator;
 
     public OmniChatService(
-            TaskPublisher     taskPublisher,
-            AiServiceClient   aiServiceClient,
-            UserService       userService,
-            JdbcTemplate      jdbc,
-            GcsStorageService gcsStorage
+            AiServiceClient aiServiceClient,
+            UserService     userService,
+            JdbcTemplate    jdbc,
+            Validator       validator
     ) {
-        this.taskPublisher   = taskPublisher;
         this.aiServiceClient = aiServiceClient;
         this.userService     = userService;
         this.jdbc            = jdbc;
-        this.gcsStorage      = gcsStorage;
+        this.validator       = validator;
     }
 
     // ── Public API ────────────────────────────────────────────────────────────
@@ -63,12 +61,14 @@ public class OmniChatService {
             String       message,
             MultipartFile file
     ) {
+        if ("REPORT".equalsIgnoreCase(type)) {
+            return UploadResult.error("Medical reports are not available in this version");
+        }
         UUID taskId = UUID.randomUUID();
         Map<String, String> userContext = buildUserContext(userId);
 
         return switch (type.toUpperCase()) {
             case "FOOD"   -> handleFood  (taskId, userId, chatId, file,    userContext);
-            case "REPORT" -> handleReport(taskId, userId, chatId, file);
             default       -> handleText  (taskId, userId, chatId, message, userContext);
         };
     }
@@ -85,28 +85,17 @@ public class OmniChatService {
                 return UploadResult.error("Only JPEG, PNG, WEBP, and HEIC images are accepted");
             }
         }
-        String gcsUri      = gcsStorage.uploadFoodImage(file, userId);
-        String imagePayload = (gcsUri != null) ? gcsUri : encodeFile(file);
-        taskPublisher.publishFoodVision(taskId, userId, chatId, imagePayload, userContext);
         int estimatedSecs = 5;
         insertTask(taskId, userId, chatId, "FOOD", estimatedSecs);
-        return UploadResult.accepted(taskId.toString(), estimatedSecs);
-    }
-
-    private UploadResult handleReport(
-            UUID taskId, Long userId, String chatId, MultipartFile file
-    ) {
-        if (file != null && !file.isEmpty()) {
-            String ct = file.getContentType();
-            if (!"application/pdf".equals(ct)) {
-                return UploadResult.error("Only PDF documents are accepted for medical reports");
-            }
-        }
-        String gcsUri      = gcsStorage.uploadMedicalPdf(file, userId);
-        String documentUrl = (gcsUri != null) ? gcsUri : encodeFile(file);
-        taskPublisher.publishMedicalOcr(taskId, userId, chatId, documentUrl);
-        int estimatedSecs = 15;
-        insertTask(taskId, userId, chatId, "REPORT", estimatedSecs);
+        submit(taskId, Map.of(
+            "taskType",    "FOOD",
+            "taskId",      taskId.toString(),
+            "userId",      userId.toString(),
+            "chatId",      chatId,
+            "imageUrl",    encodeFile(file),
+            "userContext", userContext,
+            "timestamp",   Instant.now().toEpochMilli()
+        ));
         return UploadResult.accepted(taskId.toString(), estimatedSecs);
     }
 
@@ -117,16 +106,24 @@ public class OmniChatService {
         if (message != null && !message.isBlank()) {
             ParseProfileUpdateResponse parsed = aiServiceClient.parseProfileUpdate(message);
             if (parsed.isProfileUpdate() && parsed.fields() != null) {
-                applyProfileUpdate(userId, parsed.fields());
-                String confirmation = parsed.confirmationMessage() != null
-                        ? parsed.confirmationMessage()
-                        : "Got it! Your profile has been updated.";
-                return UploadResult.profileUpdated(taskId.toString(), confirmation);
+                if (applyProfileUpdate(userId, parsed.fields())) {
+                    String confirmation = parsed.confirmationMessage() != null
+                            ? parsed.confirmationMessage()
+                            : "Got it! Your profile has been updated.";
+                    return UploadResult.profileUpdated(taskId.toString(), confirmation);
+                }
             }
         }
-        taskPublisher.publishTextQuery(taskId, userId, message, userContext);
         int estimatedSecs = 3;
         insertTask(taskId, userId, chatId, "TEXT", estimatedSecs);
+        submit(taskId, Map.of(
+            "taskType",    "TEXT",
+            "taskId",      taskId.toString(),
+            "userId",      userId.toString(),
+            "message",     message != null ? message : "",
+            "userContext", userContext,
+            "timestamp",   Instant.now().toEpochMilli()
+        ));
         return UploadResult.accepted(taskId.toString(), estimatedSecs);
     }
 
@@ -177,18 +174,27 @@ public class OmniChatService {
 
     /** Persist a new task record so the mobile app can poll for status. */
     private void insertTask(UUID taskId, Long userId, String chatId, String taskType, int estimatedSecs) {
+        jdbc.update(
+            "INSERT INTO omni_chat_tasks (id, user_id, chat_id, task_type, status, estimated_secs) VALUES (?, ?, ?, ?, 'PROCESSING', ?)",
+            taskId, userId, chatId, taskType, (short) estimatedSecs
+        );
+    }
+
+    /** Hand the task to the AI engine (202, async). On failure mark the row FAILED so the poller sees it. */
+    private void submit(UUID taskId, Map<String, Object> payload) {
         try {
-            jdbc.update(
-                "INSERT INTO omni_chat_tasks (id, user_id, chat_id, task_type, status, estimated_secs) VALUES (?, ?, ?, ?, 'PROCESSING', ?)",
-                taskId, userId, chatId, taskType, (short) estimatedSecs
-            );
+            aiServiceClient.submitTask(payload);
         } catch (Exception e) {
-            log.debug("Task insert skipped (omni_chat_tasks may not exist): {}", e.getMessage());
+            log.warn("AI task submit failed taskId={}: {}", taskId, e.getMessage());
+            jdbc.update(
+                "UPDATE omni_chat_tasks SET status = 'FAILED', error_message = ?, completed_at = NOW() WHERE id = ?",
+                "AI service unavailable, please try again", taskId
+            );
         }
     }
 
     /** Apply parsed profile fields returned by the AI profile-update intent classifier. */
-    private void applyProfileUpdate(Long userId, Map<String, Object> fields) {
+    private boolean applyProfileUpdate(Long userId, Map<String, Object> fields) {
         UpdateProfileRequest request = new UpdateProfileRequest(
             getInteger(fields, "age"),
             getString (fields, "gender"),
@@ -199,10 +205,15 @@ public class OmniChatService {
             getString (fields, "cuisineStyle"),
             getString (fields, "dietaryRestrictions")
         );
+        if (!validator.validate(request).isEmpty()) {
+            log.warn("Ignoring invalid LLM profile update for userId={}", userId);
+            return false;
+        }
         userService.updateProfile(userId, request);
+        return true;
     }
 
-    /** Encode multipart file to base64 for embedding in RabbitMQ message (local-dev fallback). */
+    /** Encode multipart file to base64 for for the AI engine request. */
     private static String encodeFile(MultipartFile file) {
         if (file == null || file.isEmpty()) return "";
         try {

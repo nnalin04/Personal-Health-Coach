@@ -10,4 +10,4 @@ def test_fallback_analysis():
     }
     response = service._fallback_analysis(summary)
     assert any("protein" in s.lower() for s in response.dietSuggestions)
-    assert any("calorie" in s.lower() for s in response.medicalAwarenessNotes)
+    assert any("calorie" in s.lower() for s in response.dietSuggestions)

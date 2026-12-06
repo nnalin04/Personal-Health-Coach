@@ -22,7 +22,6 @@ import sys
 import os
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from helpers.pdf_factory import make_minimal_pdf_bytes
 
 
 @pytest.mark.integration
@@ -61,7 +60,7 @@ def test_workout_invalid_values(api_url, integration_user, today):
 def test_food_missing_required_fields(api_url, integration_user):
     """POST /food without required fields must return 400."""
     headers = integration_user["headers"]
-    r = requests.post(f"{api_url}/food", json={
+    r = requests.post(f"{api_url}/foods", json={
         "mealType": "Lunch",
         # missing foodName, protein, carbs, fats, calories, date
     }, headers=headers, timeout=10)
@@ -72,7 +71,7 @@ def test_food_missing_required_fields(api_url, integration_user):
 def test_food_negative_macros(api_url, integration_user, today):
     """POST /food with negative calories must return 400."""
     headers = integration_user["headers"]
-    r = requests.post(f"{api_url}/food", json={
+    r = requests.post(f"{api_url}/foods", json={
         "mealType": "Lunch",
         "foodName": "Ghost Food",
         "protein": -10.0,  # invalid
@@ -172,7 +171,7 @@ def test_concurrent_duplicate_food_logs(api_url, integration_user, today):
     results = []
 
     def post_food():
-        r = requests.post(f"{api_url}/food", json=payload, headers=headers, timeout=10)
+        r = requests.post(f"{api_url}/foods", json=payload, headers=headers, timeout=10)
         results.append(r.status_code)
 
     threads = [threading.Thread(target=post_food) for _ in range(3)]

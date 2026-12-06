@@ -38,7 +38,7 @@ def test_list_workouts_contains_logged(
     """GET /workouts must include the just-logged workout."""
     r = requests.get(f"{base_url}/workouts", headers=auth_headers)
     assert r.status_code == 200, f"GET /workouts failed: {r.text}"
-    ids = [w["id"] for w in r.json()]
+    ids = [w["id"] for w in r.json()["content"]]
     assert logged_workout["id"] in ids, "Logged workout not found in list"
 
 
@@ -53,7 +53,7 @@ def test_list_workouts_with_date_filter(
         params={"from": today, "to": today},
     )
     assert r.status_code == 200
-    assert isinstance(r.json(), list)
+    assert isinstance(r.json()["content"], list)
 
 
 def test_workout_missing_sets_returns_400(

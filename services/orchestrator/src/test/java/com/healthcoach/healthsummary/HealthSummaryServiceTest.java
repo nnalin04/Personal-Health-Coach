@@ -8,7 +8,6 @@ import static org.mockito.Mockito.when;
 import com.healthcoach.bodymetrics.BodyMetricsRepository;
 import com.healthcoach.food.FoodLogRepository;
 import com.healthcoach.workout.WorkoutLogRepository;
-import com.healthcoach.medical.LabValuesRepository;
 import com.healthcoach.steps.StepsLogRepository;
 import com.healthcoach.user.User;
 import com.healthcoach.user.UserService;
@@ -34,8 +33,6 @@ class HealthSummaryServiceTest {
     @Mock
     private StepsLogRepository stepsLogRepository;
     @Mock
-    private LabValuesRepository labValuesRepository;
-    @Mock
     private UserService userService;
 
     private HealthSummaryService healthSummaryService;
@@ -47,8 +44,7 @@ class HealthSummaryServiceTest {
                 foodLogRepository,
                 workoutLogRepository,
                 bodyMetricsRepository,
-                stepsLogRepository,
-                labValuesRepository);
+                stepsLogRepository);
     }
 
     @Test
@@ -65,8 +61,6 @@ class HealthSummaryServiceTest {
                 .thenReturn(Collections.emptyList());
         when(stepsLogRepository.findByUserIdAndDateBetween(anyLong(), any(), any()))
                 .thenReturn(Collections.emptyList());
-        when(labValuesRepository.findByReportUserIdAndReportReportDateAfterOrderByReportReportDateAsc(anyLong(), any()))
-                .thenReturn(Collections.emptyList());
 
         Map<String, Object> summary = healthSummaryService.buildSummary(1L);
 
@@ -75,7 +69,6 @@ class HealthSummaryServiceTest {
         assertTrue(summary.containsKey("nutrition_summary"));
         assertTrue(summary.containsKey("training_summary"));
         assertTrue(summary.containsKey("weight_trend"));
-        assertTrue(summary.containsKey("medical_trends"));
         assertTrue(summary.containsKey("risk_flags"));
     }
 }

@@ -140,11 +140,9 @@ class AuthControllerTest {
 
     @Test
     void register_WrongContentType_RejectsRequest() throws Exception {
-        // With addFilters=false, Spring maps HttpMediaTypeNotSupportedException to 500;
-        // assert the request is not 2xx (either 4xx or 5xx is correct behaviour here).
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.TEXT_PLAIN)
                         .content("raw text"))
-                .andExpect(status().is5xxServerError());
+                .andExpect(status().isUnsupportedMediaType());
     }
 }

@@ -18,8 +18,6 @@ PROTECTED_ROUTES = [
     ("GET",    "/body-metrics"),
     ("POST",   "/steps"),
     ("GET",    "/steps"),
-    ("POST",   "/medical/reports"),
-    ("GET",    "/medical/reports"),
     ("GET",    "/nutrient/daily-summary"),
     ("GET",    "/nutrient/weekly-trends"),
     ("POST",   "/nutrient/recommendations"),

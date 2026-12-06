@@ -7,7 +7,7 @@
  * Flow:
  *   → Google Sign-In
  *   → Chat collects: name, region, cuisine style, dietary restrictions, health goals
- *   → Saves Taste_Profile to WatermelonDB + syncs to orchestrator
+ *   → Saves Taste_Profile to the orchestrator
  *   → Navigates to Dashboard
  */
 import React, { useState } from 'react';
@@ -40,7 +40,7 @@ const ONBOARDING_STEPS = [
   { key: 'region',        prompt: "Great, {name}! Which region of India are you from? (e.g. Maharashtra, Punjab, South India)" },
   { key: 'cuisine',       prompt: "What's your primary cuisine style? (e.g. vegetarian, non-veg, vegan, jain)" },
   { key: 'restrictions',  prompt: "Any dietary restrictions I should know about? (e.g. no onion-garlic, gluten-free, or just say 'none')" },
-  { key: 'goal',          prompt: "Last one — what's your main health goal right now? (e.g. lose weight, build muscle, manage diabetes, stay fit)" },
+  { key: 'goal',          prompt: "Last one — what's your main health goal right now? (e.g. lose weight, build muscle, improve stamina, stay fit)" },
 ];
 
 export default function OnboardingScreen({ navigation }: Props) {

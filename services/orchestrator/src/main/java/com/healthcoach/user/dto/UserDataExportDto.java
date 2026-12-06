@@ -20,13 +20,9 @@ public record UserDataExportDto(
         List<FoodLogResponse> foodLogs,
         List<BodyMetricsResponse> bodyMetrics,
         List<StepsLogResponse> stepsLogs,
-        List<MedicalReportExport> medicalReports,
         List<GoalExport> healthGoals,
         List<NutrientLogExport> nutrientLogs
 ) {
-    /** Slimmed-down medical report for export (avoids circular ref with LabValues). */
-    public record MedicalReportExport(Long id, LocalDate reportDate, String reportFilePath, Instant createdAt) {}
-
     /** Health goal export (user backref is already @JsonIgnore on entity). */
     public record GoalExport(Long id, String goalType, Double targetValue, LocalDate targetDate, boolean completed) {}
 

@@ -6,7 +6,6 @@ import com.healthcoach.common.ResourceNotFoundException;
 import com.healthcoach.food.FoodLogRepository;
 import com.healthcoach.food.dto.FoodLogResponse;
 import com.healthcoach.goals.HealthGoalRepository;
-import com.healthcoach.medical.MedicalReportRepository;
 import com.healthcoach.nutrient.NutrientLog;
 import com.healthcoach.nutrient.NutrientLogRepository;
 import com.healthcoach.steps.StepsLogRepository;
@@ -14,7 +13,6 @@ import com.healthcoach.steps.dto.StepsLogResponse;
 import com.healthcoach.user.dto.UpdateProfileRequest;
 import com.healthcoach.user.dto.UserDataExportDto;
 import com.healthcoach.user.dto.UserDataExportDto.GoalExport;
-import com.healthcoach.user.dto.UserDataExportDto.MedicalReportExport;
 import com.healthcoach.user.dto.UserDataExportDto.NutrientLogExport;
 import com.healthcoach.user.dto.UserProfileResponse;
 import com.healthcoach.workout.WorkoutLogRepository;
@@ -35,7 +33,6 @@ public class UserService {
     private final FoodLogRepository foodLogRepository;
     private final BodyMetricsRepository bodyMetricsRepository;
     private final StepsLogRepository stepsLogRepository;
-    private final MedicalReportRepository medicalReportRepository;
     private final HealthGoalRepository healthGoalRepository;
     private final NutrientLogRepository nutrientLogRepository;
 
@@ -45,7 +42,6 @@ public class UserService {
             FoodLogRepository foodLogRepository,
             BodyMetricsRepository bodyMetricsRepository,
             StepsLogRepository stepsLogRepository,
-            MedicalReportRepository medicalReportRepository,
             HealthGoalRepository healthGoalRepository,
             NutrientLogRepository nutrientLogRepository
     ) {
@@ -54,7 +50,6 @@ public class UserService {
         this.foodLogRepository = foodLogRepository;
         this.bodyMetricsRepository = bodyMetricsRepository;
         this.stepsLogRepository = stepsLogRepository;
-        this.medicalReportRepository = medicalReportRepository;
         this.healthGoalRepository = healthGoalRepository;
         this.nutrientLogRepository = nutrientLogRepository;
     }
@@ -111,11 +106,6 @@ public class UserService {
                 .findByUserId(userId, allByDateDesc).stream()
                 .map(StepsLogResponse::from).toList();
 
-        List<MedicalReportExport> reports = medicalReportRepository
-                .findByUserIdOrderByReportDateDesc(userId).stream()
-                .map(r -> new MedicalReportExport(r.getId(), r.getReportDate(), r.getReportFilePath(), r.getCreatedAt()))
-                .toList();
-
         List<GoalExport> goals = healthGoalRepository
                 .findByUserId(userId).stream()
                 .map(g -> new GoalExport(g.getId(), g.getGoalType(), g.getTargetValue(), g.getTargetDate(), g.isCompleted()))
@@ -130,7 +120,7 @@ public class UserService {
         return new UserDataExportDto(
                 UserProfileResponse.from(user),
                 Instant.now(),
-                workouts, food, metrics, steps, reports, goals, nutrients
+                workouts, food, metrics, steps, goals, nutrients
         );
     }
 

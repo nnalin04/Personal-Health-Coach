@@ -1,8 +1,17 @@
 """
-Base AI client interface — all providers (Gemini, Groq, Claude) implement this.
+Base AI client interface — all providers (Groq) implement this.
 Callers program to this interface; model_router decides which concrete client to return.
 """
 from abc import ABC, abstractmethod
+
+
+# Appended to user-facing LLM system prompts: the app is a wellness tool, not a medical device.
+WELLNESS_GUARDRAIL = (
+    "This is a general wellness and fitness app, NOT a medical device. Never diagnose, and never give "
+    "condition-specific treatment or diet-for-disease advice. If the user mentions a condition or injury, "
+    "only add a short safety caution (e.g. check with your doctor before this exercise) and avoid risky "
+    "exercises; otherwise stay with general fitness and nutrition guidance."
+)
 
 
 class AIError(RuntimeError):

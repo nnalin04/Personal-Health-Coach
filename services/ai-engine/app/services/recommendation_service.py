@@ -1,6 +1,7 @@
 import json
 import logging
 from pydantic import ValidationError
+from app.ai.base_client import WELLNESS_GUARDRAIL
 from app.ai.gemini_client import GeminiClient, GeminiError
 from app.schemas.health import AnalyzeHealthResponse
 
@@ -24,16 +25,17 @@ class RecommendationService:
         retrieved_context = self._retrieve_knowledge(goal, risk_flags)
 
         system_prompt = (
-            "You are a high-performance health coach. "
-            "Use the provided scientific context and user summary to generate actionable, non-diagnostic guidance. "
-            "Return strict JSON."
+            "You are a fitness and nutrition coach. "
+            "Use the provided context and user summary to generate actionable, non-diagnostic guidance. "
+            + WELLNESS_GUARDRAIL + " Return strict JSON."
         )
         user_prompt = (
             f"User Goal: {goal}\n"
             f"Scientific Context: {retrieved_context}\n"
             "Health Summary JSON: " + json.dumps(summary) + "\n\n"
             "Generate concise guidance with keys: dietSuggestions, trainingSuggestions, "
-            "recoverySuggestions, medicalAwarenessNotes, disclaimer."
+            "recoverySuggestions, medicalAwarenessNotes (one short general note to consult a qualified professional "
+            "for any health concern; no lab or condition specifics), disclaimer."
         )
         output = self.gemini_client.generate_json(
             system_prompt, user_prompt, temperature=0.2
@@ -50,8 +52,6 @@ class RecommendationService:
             context.append("Focus on high-satiety foods, protein-sparing modified fast principles, and caloric deficit management.")
         if any("protein deficit" in f.lower() for f in risk_flags):
             context.append("Leucine-rich protein sources (whey, beef, soy) are critical for muscle protein synthesis during deficits.")
-        if any("medical lab deterioration" in f.lower() for f in risk_flags):
-            context.append("Metabolic markers (LDL, HbA1c) are highly responsive to fiber intake and Zone 2 cardiovascular training.")
         
         return " ".join(context) if context else "Standard health and wellness principles apply."
 
@@ -80,14 +80,11 @@ class RecommendationService:
             "Add one lighter day weekly to manage fatigue.",
         ]
 
-        medical_notes = [
-            "Track lab trends over time and discuss persistent adverse changes with your clinician.",
-            "Do not use these insights as a diagnosis or replacement for medical advice.",
-        ]
+        medical_notes = ["For any health concern, consult a qualified professional. This is not medical advice."]
 
         avg_calories = nutrition.get("last_7_days", {}).get("avg_calories")
         if isinstance(avg_calories, (int, float)) and avg_calories < 1200:
-            medical_notes.insert(0, "Recent calorie intake appears low; ensure adequacy for recovery and energy.")
+            diet.insert(0, "Recent calorie intake appears low; ensure adequacy for recovery and energy.")
 
         return AnalyzeHealthResponse(
             dietSuggestions=diet,

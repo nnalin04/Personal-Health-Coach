@@ -20,10 +20,9 @@ import requests
 PROTECTED_ROUTES = [
     ("GET",  "/users/me"),
     ("GET",  "/workouts"),
-    ("GET",  "/food"),
+    ("GET",  "/foods"),
     ("GET",  "/body-metrics"),
     ("GET",  "/steps"),
-    ("GET",  "/medical/reports"),
     ("GET",  "/health-summary/me"),
     ("GET",  "/goals"),
     ("GET",  "/nutrient/weekly-trends"),

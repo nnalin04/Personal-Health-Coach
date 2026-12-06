@@ -23,7 +23,7 @@ def test_nutrient_intelligence_flow(api_url, integration_user, today):
     headers = integration_user["headers"]
 
     # ── 1. Log food item (high in specific nutrients) ──────────────────────────
-    r = requests.post(f"{api_url}/food", json={
+    r = requests.post(f"{api_url}/foods", json={
         "mealType": "Breakfast",
         "foodName": "Spinach and Egg Omelette",
         "protein": 22.0,
@@ -37,7 +37,7 @@ def test_nutrient_intelligence_flow(api_url, integration_user, today):
     food_id = food["id"]
 
     # ── 2. Log a second food to build history ──────────────────────────────────
-    r = requests.post(f"{api_url}/food", json={
+    r = requests.post(f"{api_url}/foods", json={
         "mealType": "Dinner",
         "foodName": "Salmon with Broccoli",
         "protein": 35.0,
@@ -65,7 +65,8 @@ def test_nutrient_intelligence_flow(api_url, integration_user, today):
         # Verify some expected nutrient fields exist (exact values depend on AI)
         possible_fields = [
             "vitaminC", "vitaminD", "vitaminB12", "iron", "calcium",
-            "vitaminCMg", "vitaminDMcg", "ironMg", "calciumMg"
+            "vitaminCMg", "vitaminDMcg", "ironMg", "calciumMg",
+            "totalIntake", "percentOfRda"
         ]
         has_any = any(f in daily_summary for f in possible_fields)
         assert has_any, f"Daily summary has no nutrient fields: {list(daily_summary.keys())}"
@@ -94,9 +95,9 @@ def test_nutrient_intelligence_flow(api_url, integration_user, today):
         pass  # Empty list is acceptable if no data history yet
 
     # ── 6. Verify food logs appear in list ────────────────────────────────────
-    r = requests.get(f"{api_url}/food", headers=headers, timeout=10)
+    r = requests.get(f"{api_url}/foods", headers=headers, timeout=10)
     assert r.status_code == 200
-    food_list = r.json()
+    food_list = r.json()["content"]
     food_names = [f["foodName"] for f in food_list]
     assert "Spinach and Egg Omelette" in food_names
     assert "Salmon with Broccoli" in food_names

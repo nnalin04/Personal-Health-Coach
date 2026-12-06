@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   View,
   Text,
@@ -13,17 +13,15 @@ import {
   ActionSheetIOS,
 } from 'react-native';
 import * as ImagePicker    from 'expo-image-picker';
-import * as DocumentPicker from 'expo-document-picker';
 import { StackNavigationProp } from '@react-navigation/stack';
 import { AppStackParamList } from '../navigation/AppNavigator';
 import apiClient from '../services/apiClient';
 import { useAuthStore } from '../store/authStore';
-import { useTaskWebSocket, TaskCompletionMessage } from '../hooks/useTaskWebSocket';
-import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import { MaterialIcons } from '@expo/vector-icons';
 
 type Props = { navigation: StackNavigationProp<AppStackParamList, 'OmniChat'> };
 
-type MessageType = 'text' | 'food-image' | 'medical-pdf' | 'ai-response' | 'processing';
+type MessageType = 'text' | 'food-image' | 'ai-response' | 'processing';
 
 interface ChatMessage {
   id:      string;
@@ -35,7 +33,7 @@ interface ChatMessage {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-function formatTaskResult(result: TaskCompletionMessage['result']): string {
+function formatTaskResult(result: { type?: string; mealLog?: unknown; message?: unknown } | null | undefined): string {
   if (!result) return '✅ Done! Check your Dashboard for updates.';
   if (result.type === 'FOOD' && result.mealLog) {
     const m = result.mealLog as Record<string, unknown>;
@@ -46,7 +44,7 @@ function formatTaskResult(result: TaskCompletionMessage['result']): string {
 
 async function uploadToOmniChat(
   payload: { text?: string; file?: { uri: string; name: string; mimeType: string } },
-  type: 'FOOD' | 'REPORT' | 'TEXT',
+  type: 'FOOD' | 'TEXT',
   chatId: string,
 ) {
   const form = new FormData();
@@ -72,11 +70,12 @@ async function uploadToOmniChat(
   };
 }
 
-/** Polling fallback — used when WebSocket is not connected. */
-async function pollTaskResult(taskId: string, onUpdate: (text: string) => void) {
+/** Polls the task until it finishes; stops early if `cancelled()` (screen unmounted). */
+async function pollTaskResult(taskId: string, onUpdate: (text: string) => void, cancelled: () => boolean) {
   const MAX_POLLS = 20;
   for (let i = 0; i < MAX_POLLS; i++) {
     await new Promise((r) => setTimeout(r, 3000));
+    if (cancelled()) return;
     try {
       const res  = await apiClient.get(`/v1/chat/tasks/${taskId}`);
       const task = res.data;
@@ -90,7 +89,7 @@ async function pollTaskResult(taskId: string, onUpdate: (text: string) => void) 
       // network hiccup — keep polling
     }
   }
-  onUpdate('⏱ Still processing… check Dashboard in a moment.');
+  if (!cancelled()) onUpdate('⏱ Still processing… check Dashboard in a moment.');
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -100,15 +99,14 @@ export default function OmniChatScreen({ navigation }: Props) {
   const chatId   = useRef(`chat-${Date.now()}`).current;
   const listRef  = useRef<FlatList>(null);
 
-  // Track pending taskIds so we can match incoming WS messages
-  const pendingTaskIds = useRef<Set<string>>(new Set());
+  const unmounted = useRef(false);
+  React.useEffect(() => () => { unmounted.current = true; }, []);
 
   const [messages, setMessages] = useState<ChatMessage[]>([{
     id: '0', role: 'assistant', type: 'text',
-    text: "Hi! What did you eat today? You can share a food photo, upload a medical report, or just talk.",
+    text: "Hi! What did you eat today? You can share a food photo or just talk.",
   }]);
   const [input, setInput]       = useState('');
-  const [wsStatus, setWsStatus] = useState<'connecting' | 'live' | 'polling'>('connecting');
 
   const addMessage = (msg: Omit<ChatMessage, 'id'>) => {
     const m = { ...msg, id: Date.now().toString() };
@@ -121,48 +119,10 @@ export default function OmniChatScreen({ navigation }: Props) {
       prev.map((m) => m.type === 'processing' ? { ...m, type: 'ai-response' as const, text } : m),
     );
 
-  // ── WebSocket handler ──────────────────────────────────────────────────────
-
-  const handleWsMessage = useCallback((msg: TaskCompletionMessage) => {
-    if (!pendingTaskIds.current.has(msg.taskId)) return; // not our task
-    pendingTaskIds.current.delete(msg.taskId);
-
-    if (msg.status === 'COMPLETED') {
-      replaceProcessing(formatTaskResult(msg.result));
-    } else if (msg.status === 'FAILED') {
-      replaceProcessing(`⚠️ Processing failed: ${msg.result?.error ?? 'Unknown error'}`);
-    } else if (msg.status === 'PARTIAL') {
-      replaceProcessing(String(msg.result?.message ?? '⚠️ Partial result — some features coming soon.'));
-    }
-  }, []);
-
-  const { isConnected: wsConnected } = useTaskWebSocket(
-    user?.id ? String(user.id) : null,
-    handleWsMessage,
-  );
-
-  // Update status indicator
-  React.useEffect(() => {
-    setWsStatus(wsConnected ? 'live' : 'polling');
-  }, [wsConnected]);
-
   // ── Submit helpers ─────────────────────────────────────────────────────────
 
-  const waitForResult = async (taskId: string) => {
-    if (wsConnected) {
-      // Register task — WS handler will resolve it
-      pendingTaskIds.current.add(taskId);
-      // Start polling anyway as a 30s safety net
-      setTimeout(async () => {
-        if (pendingTaskIds.current.has(taskId)) {
-          pendingTaskIds.current.delete(taskId);
-          await pollTaskResult(taskId, replaceProcessing);
-        }
-      }, 30000);
-    } else {
-      await pollTaskResult(taskId, replaceProcessing);
-    }
-  };
+  const waitForResult = (taskId: string) =>
+    pollTaskResult(taskId, replaceProcessing, () => unmounted.current);
 
   // ── Send text ──────────────────────────────────────────────────────────────
 
@@ -191,13 +151,12 @@ export default function OmniChatScreen({ navigation }: Props) {
   const handleAttach = () => {
     if (Platform.OS === 'ios') {
       ActionSheetIOS.showActionSheetWithOptions(
-        { options: ['Cancel', 'Food Photo', 'Medical Report (PDF)'], cancelButtonIndex: 0 },
-        (idx) => { if (idx === 1) pickFoodImage(); if (idx === 2) pickMedicalPdf(); },
+        { options: ['Cancel', 'Food Photo'], cancelButtonIndex: 0 },
+        (idx) => { if (idx === 1) pickFoodImage(); },
       );
     } else {
       Alert.alert('Attach', 'Choose type', [
         { text: 'Food Photo',           onPress: pickFoodImage },
-        { text: 'Medical Report (PDF)', onPress: pickMedicalPdf },
         { text: 'Cancel', style: 'cancel' },
       ]);
     }
@@ -222,23 +181,6 @@ export default function OmniChatScreen({ navigation }: Props) {
     }
   };
 
-  const pickMedicalPdf = async () => {
-    const result = await DocumentPicker.getDocumentAsync({ type: 'application/pdf' });
-    if (result.canceled) return;
-    const asset = result.assets[0];
-    addMessage({ role: 'user',      type: 'medical-pdf', text: `📄 ${asset.name}` });
-    addMessage({ role: 'assistant', type: 'processing',   text: 'Processing report...' });
-    try {
-      const upload = await uploadToOmniChat(
-        { file: { uri: asset.uri, name: asset.name, mimeType: 'application/pdf' } },
-        'REPORT', chatId,
-      );
-      await waitForResult(upload.taskId);
-    } catch {
-      replaceProcessing('⚠️ Upload failed. Try again.');
-    }
-  };
-
   // ── Render ─────────────────────────────────────────────────────────────────
   
   const displayName = user?.email ? user.email.split('@')[0] : 'User';
@@ -255,7 +197,6 @@ export default function OmniChatScreen({ navigation }: Props) {
         </View>
         <Text style={styles.headerTitle}>Health OS</Text>
         <View style={styles.headerRight}>
-          <View style={[styles.statusDot, wsConnected ? styles.dotLive : styles.dotPoll]} />
         </View>
       </View>
 
@@ -309,10 +250,6 @@ export default function OmniChatScreen({ navigation }: Props) {
                     <MaterialIcons name="lunch-dining" size={14} color="#2463eb" />
                     <Text style={styles.suggestionText}>Log lunch</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity style={styles.suggestionBtn} onPress={pickMedicalPdf}>
-                    <MaterialIcons name="upload-file" size={14} color="#2463eb" />
-                    <Text style={styles.suggestionText}>Upload report</Text>
-                  </TouchableOpacity>
                 </View>
               )}
             </View>
@@ -355,9 +292,6 @@ const styles = StyleSheet.create({
   headerSubtitle: { color: '#9CA3AF', fontSize: 14, fontWeight: '500' },
   headerTitle: { color: '#FFFFFF', fontSize: 18, fontWeight: '700', textAlign: 'center' },
   headerRight: { flex: 1, alignItems: 'flex-end', justifyContent: 'center' },
-  statusDot: { width: 10, height: 10, borderRadius: 5, shadowOffset: { width: 0, height: 0 }, shadowRadius: 8, elevation: 4 },
-  dotLive: { backgroundColor: '#22C55E', shadowColor: '#22C55E', shadowOpacity: 0.6 },
-  dotPoll: { backgroundColor: '#F59E0B', shadowColor: '#F59E0B', shadowOpacity: 0.6 },
   chatList: { padding: 16, paddingBottom: 24, gap: 24 },
   messageRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginBottom: 24 },
   aiAvatar: { backgroundColor: 'rgba(36, 99, 235, 0.1)', borderRadius: 20, padding: 8 },

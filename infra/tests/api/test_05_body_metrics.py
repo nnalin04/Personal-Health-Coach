@@ -38,7 +38,7 @@ def test_list_body_metrics_contains_logged(
     """GET /body-metrics must include the logged entry."""
     r = requests.get(f"{base_url}/body-metrics", headers=auth_headers)
     assert r.status_code == 200, f"GET /body-metrics failed: {r.text}"
-    ids = [m["id"] for m in r.json()]
+    ids = [m["id"] for m in r.json()["content"]]
     assert logged_metrics["id"] in ids, "Logged metrics not found in list"
 
 

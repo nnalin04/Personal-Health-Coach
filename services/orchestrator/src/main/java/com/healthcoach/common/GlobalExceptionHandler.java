@@ -55,6 +55,10 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiError> handleOther(Exception ex) {
+        if (ex instanceof org.springframework.web.ErrorResponse er) {
+            HttpStatus status = HttpStatus.valueOf(er.getStatusCode().value());
+            return build(status, status.getReasonPhrase(), List.of());
+        }
         return build(HttpStatus.INTERNAL_SERVER_ERROR, "Unexpected server error", List.of());
     }
 

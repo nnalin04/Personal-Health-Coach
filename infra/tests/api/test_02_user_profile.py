@@ -64,6 +64,6 @@ def test_export_data_returns_expected_sections(
     assert r.status_code == 200, f"GET /users/me/export failed: {r.text}"
     data = r.json()
     for section in ("profile", "exportedAt", "workoutLogs", "foodLogs",
-                    "bodyMetrics", "stepsLogs", "medicalReports", "healthGoals", "nutrientLogs"):
+                    "bodyMetrics", "stepsLogs", "healthGoals", "nutrientLogs"):
         assert section in data, f"Missing section in export: {section}"
     assert data["profile"]["email"] is not None

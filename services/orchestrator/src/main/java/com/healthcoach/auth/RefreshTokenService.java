@@ -50,7 +50,7 @@ public class RefreshTokenService {
      * Validate the raw refresh token and return the associated entity.
      * Throws BadRequestException on any invalid / expired / revoked state.
      */
-    @Transactional
+    @Transactional(noRollbackFor = BadRequestException.class)
     public RefreshToken validateAndRotate(String rawToken, User user) {
         String hash = sha256(rawToken);
         RefreshToken stored = refreshTokenRepository.findByTokenHash(hash)

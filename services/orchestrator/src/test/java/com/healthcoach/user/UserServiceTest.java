@@ -8,7 +8,6 @@ import com.healthcoach.bodymetrics.BodyMetricsRepository;
 import com.healthcoach.common.ResourceNotFoundException;
 import com.healthcoach.food.FoodLogRepository;
 import com.healthcoach.goals.HealthGoalRepository;
-import com.healthcoach.medical.MedicalReportRepository;
 import com.healthcoach.nutrient.NutrientLogRepository;
 import com.healthcoach.steps.StepsLogRepository;
 import com.healthcoach.user.dto.UpdateProfileRequest;
@@ -33,7 +32,6 @@ class UserServiceTest {
     @Mock private FoodLogRepository foodLogRepository;
     @Mock private BodyMetricsRepository bodyMetricsRepository;
     @Mock private StepsLogRepository stepsLogRepository;
-    @Mock private MedicalReportRepository medicalReportRepository;
     @Mock private HealthGoalRepository healthGoalRepository;
     @Mock private NutrientLogRepository nutrientLogRepository;
 
@@ -43,7 +41,7 @@ class UserServiceTest {
     void setUp() {
         userService = new UserService(
                 userRepository, workoutLogRepository, foodLogRepository,
-                bodyMetricsRepository, stepsLogRepository, medicalReportRepository,
+                bodyMetricsRepository, stepsLogRepository,
                 healthGoalRepository, nutrientLogRepository
         );
     }
@@ -111,7 +109,6 @@ class UserServiceTest {
         when(foodLogRepository.findByUserId(anyLong(), any(Pageable.class))).thenReturn(Page.empty());
         when(bodyMetricsRepository.findByUserId(anyLong(), any(Pageable.class))).thenReturn(Page.empty());
         when(stepsLogRepository.findByUserId(anyLong(), any(Pageable.class))).thenReturn(Page.empty());
-        when(medicalReportRepository.findByUserIdOrderByReportDateDesc(1L)).thenReturn(Collections.emptyList());
         when(healthGoalRepository.findByUserId(1L)).thenReturn(Collections.emptyList());
         when(nutrientLogRepository.findByUserIdAndLogDateBetween(eq(1L), any(), any())).thenReturn(Collections.emptyList());
 

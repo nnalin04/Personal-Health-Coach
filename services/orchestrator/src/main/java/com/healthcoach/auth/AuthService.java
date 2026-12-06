@@ -100,6 +100,9 @@ public class AuthService {
         }
         if (idToken == null) throw new BadRequestException("Invalid Google ID Token");
 
+        if (!Boolean.TRUE.equals(idToken.getPayload().getEmailVerified())) {
+            throw new BadRequestException("Google email not verified");
+        }
         String email = idToken.getPayload().getEmail();
         User user = userRepository.findByEmail(email.toLowerCase()).orElseGet(() -> {
             User u = new User();
@@ -116,7 +119,8 @@ public class AuthService {
      * Exchange a valid refresh token for a new access + refresh token pair.
      * Old refresh token is revoked on use (rotation).
      */
-    @Transactional
+    // Reuse detection revokes all tokens then throws; keep that revocation committed.
+    @Transactional(noRollbackFor = BadRequestException.class)
     public AuthResponse refresh(RefreshRequest request) {
         // Decode user from the refresh token without trusting it yet
         // We look up by hash, which validates authenticity implicitly

@@ -2,11 +2,8 @@
 Model Router — selects the most cost-effective AI client for each task type.
 
 Routing table (first available provider wins):
-  FOOD    → GroqClient (vision)  → GeminiClient
-  REPORT  → GeminiClient         → GroqClient (text)
-  RECEIPT → GroqClient (vision)  → GeminiClient
-  TEXT    → GroqClient (text)    → GeminiClient
-  RAG     → GeminiClient (only — embedding consistency with text-embedding-004)
+  FOOD → GroqClient (vision) → GeminiClient
+  TEXT → GroqClient (text)   → GeminiClient
 
 All providers fall back to GeminiClient which is always required.
 Clients are lazy singletons — instantiated once and cached.
@@ -65,38 +62,17 @@ def _get_groq() -> Optional["GroqClient"]:  # type: ignore[name-defined]
 # ── public API ────────────────────────────────────────────────────────────────
 
 def get_client(task_type: str) -> BaseAIClient:
-    """
-    Return the best available text client for the given task type.
-
-    REPORT → Gemini (best clinical reasoning)
-    TEXT   → Groq → Gemini fallback
-    RAG    → Gemini only (embedding consistency)
-    Other  → Groq → Gemini fallback
-    """
-    task = (task_type or "").upper()
-
-    if task in ("REPORT", "RAG"):
-        # Always Gemini for REPORT (clinical accuracy) and RAG (embedding consistency)
-        return _get_gemini()
-
-    if task == "TEXT":
-        groq = _get_groq()
-        if groq is not None:
-            return groq
-        logger.info("GROQ_API_KEY not set — using Gemini for %s", task)
-        return _get_gemini()
-
-    # Default: try Groq, fall back to Gemini
+    """Return the best available text client: Groq, falling back to Gemini."""
     groq = _get_groq()
     if groq is not None:
         return groq
-    logger.info("GROQ_API_KEY not set — using Gemini for %s", task)
+    logger.info("GROQ_API_KEY not set — using Gemini for %s", task_type)
     return _get_gemini()
 
 
 def get_vision_client(task_type: str) -> BaseAIClient:
     """
-    Return the best vision-capable client for FOOD or RECEIPT tasks.
+    Return the best vision-capable client for FOOD tasks.
 
     Returns GroqClient if GROQ_API_KEY is set (uses vision model internally),
     otherwise GeminiClient.

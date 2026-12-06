@@ -30,8 +30,6 @@ import requests
 import sys
 import os
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from helpers.pdf_factory import make_lab_report_pdf
 
 
 @pytest.mark.integration
@@ -98,11 +96,11 @@ def test_complete_user_journey(api_url, today):
     # Verify workout appears in list
     r = requests.get(f"{api_url}/workouts", headers=headers, timeout=10)
     assert r.status_code == 200
-    workout_list = r.json()
+    workout_list = r.json()["content"]
     assert any(w["id"] == workout_id for w in workout_list), "Workout not found in list"
 
     # ── 5. Log food ─────────────────────────────────────────────────────────────
-    r = requests.post(f"{api_url}/food", json={
+    r = requests.post(f"{api_url}/foods", json={
         "mealType": "Lunch",
         "foodName": "Grilled Chicken with Rice",
         "protein": 40.0,
@@ -119,9 +117,9 @@ def test_complete_user_journey(api_url, today):
     assert food["calories"] == 480.0
 
     # Verify food appears in list
-    r = requests.get(f"{api_url}/food", headers=headers, timeout=10)
+    r = requests.get(f"{api_url}/foods", headers=headers, timeout=10)
     assert r.status_code == 200
-    food_list = r.json()
+    food_list = r.json()["content"]
     assert any(f["id"] == food_id for f in food_list), "Food log not found in list"
 
     # ── 6. Log body metrics ─────────────────────────────────────────────────────
@@ -146,28 +144,8 @@ def test_complete_user_journey(api_url, today):
     steps = r.json()
     assert steps.get("stepCount") == 9500
 
-    # ── 8. Upload medical report (real PDF with lab values) ──────────────────────
-    pdf_bytes = make_lab_report_pdf()
-    r = requests.post(
-        f"{api_url}/medical/reports",
-        files={"file": ("lab_report.pdf", io.BytesIO(pdf_bytes), "application/pdf")},
-        data={"reportDate": today},
-        headers=headers,
-        timeout=30,  # AI parsing may take time
-    )
-    assert r.status_code in (200, 201), f"Medical upload failed: {r.text}"
-    report = r.json()
-    report_id = report.get("id")
-    assert report_id is not None
-
-    # Verify report appears in list
-    r = requests.get(f"{api_url}/medical/reports", headers=headers, timeout=10)
-    assert r.status_code == 200
-    reports = r.json()
-    assert any(rep["id"] == report_id for rep in reports), "Medical report not in list"
-
     # ── 9. Request AI health insights ────────────────────────────────────────────
-    r = requests.get(f"{api_url}/health-summary/me/ai-insights",
+    r = requests.post(f"{api_url}/health-summary/me/ai-insights",
                      headers=headers, timeout=60)
     assert r.status_code == 200, f"AI insights failed: {r.text}"
     insights = r.json()
@@ -186,8 +164,8 @@ def test_complete_user_journey(api_url, today):
     assert "weight_trend" in summary, "Health summary missing 'weight_trend'"
     # Verify logged data appears in summary
     nutrition = summary.get("nutrition_summary", {})
-    # At least one food was logged, so total_entries should be >= 1
-    assert nutrition.get("total_entries", 0) >= 1, "Food log not reflected in health summary"
+    # At least one food was logged, so the 7-day entry_count should be >= 1
+    assert nutrition.get("last_7_days", {}).get("entry_count", 0) >= 1, "Food log not reflected in health summary"
 
     # ── 11. Fetch nutrient daily summary ─────────────────────────────────────────
     r = requests.get(f"{api_url}/nutrient/daily-summary?date={today}",
@@ -223,7 +201,6 @@ def test_complete_user_journey(api_url, today):
     assert "foodLogs" in export, "Export missing 'foodLogs'"
     assert "bodyMetrics" in export, "Export missing 'bodyMetrics'"
     assert "stepsLogs" in export, "Export missing 'stepsLogs'"
-    assert "medicalReports" in export, "Export missing 'medicalReports'"
     assert "healthGoals" in export, "Export missing 'healthGoals'"
 
     # ── 14. Cross-service data consistency checks ─────────────────────────────────
@@ -241,10 +218,7 @@ def test_complete_user_journey(api_url, today):
     # Steps → appears in list
     r = requests.get(f"{api_url}/steps", headers=headers, timeout=10)
     assert r.status_code == 200
-    assert len(r.json()) >= 1, "Steps not persisted"
-
-    # Medical report → appears in export
-    assert len(export["medicalReports"]) >= 1, "Medical report not in export"
+    assert len(r.json()["content"]) >= 1, "Steps not persisted"
 
     # Goals → appears in export
     assert len(export["healthGoals"]) >= 1, "Goals not in export"

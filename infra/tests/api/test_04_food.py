@@ -43,7 +43,7 @@ def test_list_foods_contains_logged(
     """GET /foods must include the just-logged food entry."""
     r = requests.get(f"{base_url}/foods", headers=auth_headers)
     assert r.status_code == 200, f"GET /foods failed: {r.text}"
-    ids = [f["id"] for f in r.json()]
+    ids = [f["id"] for f in r.json()["content"]]
     assert logged_food["id"] in ids, "Logged food not found in list"
 
 
@@ -58,7 +58,7 @@ def test_list_foods_with_date_filter(
         params={"from": today, "to": today},
     )
     assert r.status_code == 200
-    assert isinstance(r.json(), list)
+    assert isinstance(r.json()["content"], list)
 
 
 def test_food_negative_calories_returns_400(

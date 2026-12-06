@@ -32,7 +32,7 @@ def test_list_steps_contains_logged(
     """GET /steps must include the logged step entry."""
     r = requests.get(f"{base_url}/steps", headers=auth_headers)
     assert r.status_code == 200, f"GET /steps failed: {r.text}"
-    ids = [s["id"] for s in r.json()]
+    ids = [s["id"] for s in r.json()["content"]]
     assert logged_steps["id"] in ids, "Logged steps not found in list"
 
 
@@ -47,7 +47,7 @@ def test_list_steps_with_date_filter(
         params={"from": today, "to": today},
     )
     assert r.status_code == 200
-    assert isinstance(r.json(), list)
+    assert isinstance(r.json()["content"], list)
 
 
 def test_steps_negative_count_returns_400(

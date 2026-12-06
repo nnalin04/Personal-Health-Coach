@@ -1,22 +1,16 @@
 package com.healthcoach.aiclient;
 
-import com.healthcoach.telemetry.PostHogService;
 import com.healthcoach.security.UserPrincipal;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import com.healthcoach.aiclient.dto.AiHealthResponse;
 import com.healthcoach.aiclient.dto.AnalyzeHealthRequest;
-import com.healthcoach.aiclient.dto.ExtractMetricsRequest;
-import com.healthcoach.aiclient.dto.ExtractMetricsResponse;
 import com.healthcoach.aiclient.dto.NutrientAnalyzeRequest;
 import com.healthcoach.aiclient.dto.NutrientAnalyzeResponse;
 import com.healthcoach.aiclient.dto.NutrientRecommendationRequest;
 import com.healthcoach.aiclient.dto.NutrientRecommendationResponse;
-import com.healthcoach.aiclient.dto.ParseMedicalReportRequest;
-import com.healthcoach.aiclient.dto.ParseMedicalReportResponse;
 import com.healthcoach.aiclient.dto.ParseProfileUpdateRequest;
 import com.healthcoach.aiclient.dto.ParseProfileUpdateResponse;
-import com.healthcoach.aiclient.dto.ParsedLabValues;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -34,15 +28,17 @@ public class AiServiceClient {
 
     private final RestTemplate restTemplate;
     private final String aiBaseUrl;
-    private final PostHogService postHogService;
 
     public AiServiceClient(
             RestTemplate restTemplate,
-            @Value("${app.ai.base-url}") String aiBaseUrl,
-            PostHogService postHogService) {
+            @Value("${app.ai.base-url}") String aiBaseUrl) {
         this.restTemplate = restTemplate;
         this.aiBaseUrl = aiBaseUrl;
-        this.postHogService = postHogService;
+    }
+
+    /** Submit an async OmniChat task; the AI engine replies 202 and writes the result to omni_chat_tasks. Throws on failure. */
+    public void submitTask(Map<String, Object> payload) {
+        restTemplate.postForLocation(aiBaseUrl + "/tasks", payload);
     }
 
     public AiHealthResponse analyzeHealth(Map<String, Object> summary) {
@@ -64,52 +60,6 @@ public class AiServiceClient {
         } catch (RestClientException ex) {
             logAiError(taskType, endpoint, extractStatusCode(ex), ex.getMessage());
             return defaultInsights();
-        }
-    }
-
-    public ExtractMetricsResponse extractMetrics(String text) {
-        final long startedAtNs = System.nanoTime();
-        final String endpoint = "/extract-metrics";
-        final String taskType = "EXTRACT_METRICS";
-        try {
-            ExtractMetricsRequest request = new ExtractMetricsRequest(text);
-            ExtractMetricsResponse response = restTemplate.postForObject(
-                    aiBaseUrl + endpoint,
-                    request,
-                    ExtractMetricsResponse.class
-            );
-            if (response == null) {
-                logAiError(taskType, endpoint, null, "AI response was null");
-                return new ExtractMetricsResponse(Collections.emptyList(), text);
-            }
-            return response;
-        } catch (RestClientException ex) {
-            logAiError(taskType, endpoint, extractStatusCode(ex), ex.getMessage());
-            return new ExtractMetricsResponse(Collections.emptyList(), text);
-        }
-    }
-
-    public ParseMedicalReportResponse parseMedicalReport(String fileName, String fileBase64, String extractedText) {
-        final long startedAtNs = System.nanoTime();
-        final String endpoint = "/parse-medical-report";
-        final String taskType = "PARSE_MEDICAL_REPORT";
-        try {
-            ParseMedicalReportRequest request = new ParseMedicalReportRequest(fileName, fileBase64, extractedText);
-            ParseMedicalReportResponse response = restTemplate.postForObject(
-                    aiBaseUrl + endpoint,
-                    request,
-                    ParseMedicalReportResponse.class
-            );
-            if (response == null) {
-                logAiError(taskType, endpoint, null, "AI response was null");
-                return new ParseMedicalReportResponse(emptyParsedLabValues(),
-                        List.of("No parsed output from AI parser"));
-            }
-            return response;
-        } catch (RestClientException ex) {
-            logAiError(taskType, endpoint, extractStatusCode(ex), ex.getMessage());
-            return new ParseMedicalReportResponse(emptyParsedLabValues(),
-                    List.of("AI parser unavailable; report stored without extracted labs"));
         }
     }
 
@@ -207,7 +157,7 @@ public class AiServiceClient {
             "status_code", statusCode != null ? statusCode : -1,
             "error_message", errorMessage != null ? errorMessage : "Unknown error"
         );
-        postHogService.capture(userId, "ai_call_failed", props);
+        logger.warning("ai_call_failed user=" + userId + " " + props);
     }
 
     private NutrientAnalyzeResponse emptyNutrientResponse() {
@@ -226,13 +176,6 @@ public class AiServiceClient {
                 List.of("Maintain 7-9 hours of sleep and one lighter training day weekly."),
                 List.of("Track trends and discuss persistent abnormalities with your clinician."),
                 "This is educational guidance only and not a diagnosis."
-        );
-    }
-
-    private ParsedLabValues emptyParsedLabValues() {
-        return new ParsedLabValues(
-                null, null, null, null, null, null, null, null,
-                null, null, null, null
         );
     }
 }
